@@ -1,0 +1,547 @@
+basePath: /
+definitions:
+  handler.createTaskRequest:
+    properties:
+      assignee_id:
+        type: integer
+      description:
+        type: string
+      status:
+        type: string
+      team_id:
+        type: integer
+      title:
+        type: string
+    type: object
+  handler.createTeamRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  handler.historyResponse:
+    properties:
+      changed_at:
+        type: string
+      changed_by:
+        type: integer
+      field_name:
+        type: string
+      id:
+        type: integer
+      new_value:
+        type: string
+      old_value:
+        type: string
+      task_id:
+        type: integer
+    type: object
+  handler.inviteRequest:
+    properties:
+      email:
+        type: string
+      role:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  handler.loginRequest:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    type: object
+  handler.registerRequest:
+    properties:
+      email:
+        type: string
+      name:
+        type: string
+      password:
+        type: string
+    type: object
+  handler.taskResponse:
+    properties:
+      assignee_id:
+        type: integer
+      created_at:
+        type: string
+      created_by:
+        type: integer
+      description:
+        type: string
+      id:
+        type: integer
+      status:
+        type: string
+      team_id:
+        type: integer
+      title:
+        type: string
+      updated_at:
+        type: string
+    type: object
+  handler.teamResponse:
+    properties:
+      created_at:
+        type: string
+      created_by:
+        type: integer
+      id:
+        type: integer
+      name:
+        type: string
+    type: object
+  handler.tokenResponse:
+    properties:
+      token:
+        type: string
+    type: object
+  handler.updateTaskRequest:
+    properties:
+      assignee_id:
+        type: integer
+      clear_assignee:
+        description: true — снять исполнителя (иначе nil = «не менять»)
+        type: boolean
+      description:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  models.ErrorResponse:
+    properties:
+      error:
+        type: string
+    type: object
+  models.IntegrityIssue:
+    properties:
+      assigneeID:
+        type: integer
+      taskID:
+        type: integer
+      taskTitle:
+        type: string
+      teamID:
+        type: integer
+    type: object
+  models.TeamStats:
+    properties:
+      doneLast7d:
+        type: integer
+      memberCount:
+        type: integer
+      teamID:
+        type: integer
+      teamName:
+        type: string
+    type: object
+  models.TopCreator:
+    properties:
+      createdTasks:
+        type: integer
+      rank:
+        type: integer
+      teamID:
+        type: integer
+      teamName:
+        type: string
+      userID:
+        type: integer
+      userName:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Сервис управления задачами с командами, ролями и историей изменений.
+  title: TaskFlow API
+  version: "1.0"
+paths:
+  /api/v1/analytics/integrity-issues:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/models.IntegrityIssue'
+              type: array
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Задачи, где assignee не в команде (условие по связанным таблицам)
+      tags:
+      - analytics
+  /api/v1/analytics/team-stats:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/models.TeamStats'
+              type: array
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Статистика команд (JOIN 3+ таблиц + агрегация)
+      tags:
+      - analytics
+  /api/v1/analytics/top-creators:
+    get:
+      parameters:
+      - description: сколько на команду (по умолч. 3)
+        in: query
+        name: top
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/models.TopCreator'
+              type: array
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Топ создателей задач по командам за месяц (оконная функция)
+      tags:
+      - analytics
+  /api/v1/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: email и пароль
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.loginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.tokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      summary: Аутентификация (JWT)
+      tags:
+      - auth
+  /api/v1/register:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: данные пользователя
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.registerRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.tokenResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      summary: Регистрация пользователя
+      tags:
+      - auth
+  /api/v1/tasks:
+    get:
+      parameters:
+      - description: id команды
+        in: query
+        name: team_id
+        required: true
+        type: integer
+      - description: todo|in_progress|done
+        in: query
+        name: status
+        type: string
+      - description: id исполнителя
+        in: query
+        name: assignee_id
+        type: integer
+      - description: лимит (по умолч. 20, макс. 100)
+        in: query
+        name: limit
+        type: integer
+      - description: смещение
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Список задач команды с фильтрами и пагинацией
+      tags:
+      - tasks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: данные задачи
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.createTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.taskResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Создать задачу (только член команды)
+      tags:
+      - tasks
+  /api/v1/tasks/{id}:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: id задачи
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: изменяемые поля
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.updateTaskRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/handler.taskResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Обновить задачу (проверка прав, пишет историю)
+      tags:
+      - tasks
+  /api/v1/tasks/{id}/history:
+    get:
+      parameters:
+      - description: id задачи
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/handler.historyResponse'
+              type: array
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: История изменений задачи
+      tags:
+      - tasks
+  /api/v1/teams:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              items:
+                $ref: '#/definitions/handler.teamResponse'
+              type: array
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Команды, где пользователь состоит
+      tags:
+      - teams
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: название команды
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.createTeamRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/handler.teamResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Создать команду (стать owner)
+      tags:
+      - teams
+  /api/v1/teams/{id}/invite:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: id команды
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: user_id или email + роль
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/handler.inviteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/models.ErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Пригласить пользователя в команду (owner/admin)
+      tags:
+      - teams
+  /health:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Liveness-проба
+      tags:
+      - system
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
